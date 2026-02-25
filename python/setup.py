@@ -81,6 +81,16 @@ def get_cflags_and_libs(root):
   return cflags, libs
 
 
+def run_build_bundled(version):
+  script = './build_bundled.sh'
+  if os.name == 'nt':
+    sh_executable = shutil.which('bash') or shutil.which('sh')
+    if sh_executable:
+      subprocess.check_call([sh_executable, script, version])
+      return
+  subprocess.check_call([script, version])
+
+
 class build_ext(_build_ext):
   """Override build_extension to run cmake."""
 
@@ -92,7 +102,7 @@ class build_ext(_build_ext):
         cflags = cflags + run_pkg_config('cflags')
         libs = run_pkg_config('libs')
       else:
-        subprocess.check_call(['./build_bundled.sh', __version__])
+        run_build_bundled(__version__)
         cflags, libs = get_cflags_and_libs('./build/root')
 
     # Fix compile on some versions of Mac OSX
@@ -164,7 +174,17 @@ def get_win_arch():
   return arch
 
 
-if os.name == 'nt':
+def is_msys2_mingw_environment():
+  msystem = os.getenv('MSYSTEM', '').upper()
+  if msystem.startswith(('MINGW', 'UCRT', 'CLANG')):
+    return True
+
+  cc = os.getenv('CC', '').lower()
+  cxx = os.getenv('CXX', '').lower()
+  return any(tool in cc or tool in cxx for tool in ('gcc', 'g++', 'clang'))
+
+
+if os.name == 'nt' and not is_msys2_mingw_environment():
   # Must pre-install sentencepice into build directory.
   arch = get_win_arch()
   if os.path.exists('..\\build\\root_{}\\lib'.format(arch)):
@@ -188,7 +208,7 @@ if os.name == 'nt':
       cmake_arch = 'ARM64'
     subprocess.check_call([
         'cmake',
-        'sentencepiece',
+      '..',
         '-A',
         cmake_arch,
         '-B',
